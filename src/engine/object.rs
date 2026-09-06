@@ -137,6 +137,12 @@ impl Object {
                 self.physic_object.reset_states();
                 self.physic_object.exec(eng.logic_frametime);
                 if !self.physic_object.is_static{
+                    for i in 0..eng.forces.len(){
+                        if let Some(f) = &mut eng.forces[i]{
+                            f.compute_force(&mut self.physic_object);
+                        }
+                    }
+
                     for i in 0..eng.obj_ph.len(){
                         if i != self.eng_ph_id{
                             self.physic_object.interact_with_other_object(eng.obj_ph[i].clone());

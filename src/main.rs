@@ -1,6 +1,6 @@
 use std::println;
 
-use crate::engine::{engine::Engine, image::Image, loader::rw::readfs, material::Material, math::{vec2::Vec2, vec3::Vec3, vec4::Vec4}, render::render::TextureFormat, scene::Scene, ui::{UIplane, UItext}};
+use crate::engine::{engine::Engine, image::Image, loader::rw::readfs, material::Material, math::{vec2::Vec2, vec3::Vec3, vec4::Vec4}, physics::force::{Force, ForceKind}, render::render::TextureFormat, scene::Scene, ui::{UIplane, UItext}};
 
 mod engine;
 
@@ -165,6 +165,8 @@ fn main() {
     }
 
     eng.cameras[0].physic_object.collider.local_min.y = -1.5f32;
+    
+    eng.forces.push(Some(Force::new(150.5f32, ForceKind::Directional { origin: Vec3::new(), direction: Vec3{x: 0.0, y: 0.0, z: 1.0}, radius: 1.5, max_distance: 10.0, falloff_distance: 6.5 })));
 
     while eng.work(){
         if tm > 0.0{

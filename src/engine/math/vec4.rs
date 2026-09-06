@@ -188,12 +188,33 @@ impl Mul for Vec4 {
     }
 }
 
+impl Mul<f32> for Vec4 {
+    type Output = Self;
+    fn mul(self, other: f32) -> Self::Output {
+        Self {
+            x: self.x * other,
+            y: self.y * other,
+            z: self.z * other,
+            w: self.w * other,
+        }
+    }
+}
+
 impl MulAssign for Vec4 {
     fn mul_assign(&mut self, other: Self) {
         self.x *= other.x;
         self.y *= other.y;
         self.z *= other.z;
         self.w *= other.w;
+    }
+}
+
+impl MulAssign<f32> for Vec4 {
+    fn mul_assign(&mut self, other: f32) {
+        self.x *= other;
+        self.y *= other;
+        self.z *= other;
+        self.w *= other;
     }
 }
 
@@ -209,11 +230,32 @@ impl Div for Vec4 {
     }
 }
 
+impl Div<f32> for Vec4 {
+    type Output = Self;
+    fn div(self, other: f32) -> Self::Output {
+        Self {
+            x: self.x / other,
+            y: self.y / other,
+            z: self.z / other,
+            w: self.w / other,
+        }
+    }
+}
+
 impl DivAssign for Vec4 {
     fn div_assign(&mut self, other: Self) {
         self.x /= other.x;
         self.y /= other.y;
         self.z /= other.z;
         self.w /= other.w;
+    }
+}
+
+impl DivAssign<f32> for Vec4 {
+    fn div_assign(&mut self, other: f32) {
+        self.x /= other;
+        self.y /= other;
+        self.z /= other;
+        self.w /= other;
     }
 }

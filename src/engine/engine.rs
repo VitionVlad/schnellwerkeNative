@@ -1,7 +1,7 @@
 #![allow(dead_code)]
 #![allow(unused_variables)]
 
-use crate::engine::light::LightType;
+use crate::engine::{light::LightType, physics::force};
 
 use super::{camera::Camera, light::Light, math::vec3::Vec3, physics::physics::PhysicsObject, render::render::{Control, Render}, audio::audio::AudioEngine};
 
@@ -17,6 +17,7 @@ pub struct Engine{
     pub physics_tick: u32,
     cumulated_time: f32,
     pub obj_ph: Vec<PhysicsObject>,
+    pub forces: Vec<Option<force::Force>>,
     pub cpu_fps: u32,
     pub gpu_fps: u32,
     cfps: u32,
@@ -40,6 +41,7 @@ impl Engine{
             physics_tick: 4,
             cumulated_time: 0.0,
             obj_ph: vec![],
+            forces: vec![],
             cpu_fps: 0,
             gpu_fps: 0,
             cfps: 0,
