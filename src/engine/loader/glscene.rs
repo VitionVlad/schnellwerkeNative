@@ -1,8 +1,6 @@
 #![allow(dead_code)]
 #![allow(unused_variables)]
-use std::fs;
-
-use crate::engine::{loader::{gltf::{GLtypes, Gltf}, imageasset::ImageAsset, jsonparser::JsonF}, math::{vec2::Vec2, vec3::Vec3, vec4::Vec4}};
+use crate::engine::{loader::{gltf::{GLtypes, Gltf}, imageasset::ImageAsset, jsonparser::JsonF, rw::readfs}, math::{vec2::Vec2, vec3::Vec3, vec4::Vec4}};
 
 #[derive(Clone, PartialEq)]
 enum Rdbft{
@@ -62,9 +60,10 @@ fn quat_to_euler(q: Vec4) -> Vec3 {
 pub struct Globject{
   pub name: String,
   pub vertices: Vec<f32>,
+  pub rwvertices: Vec<Vec3>,
   pub position: Vec3,
   pub scale: Vec3,
-  pub rot: Vec3,
+  pub rot: Vec4,
   pub material: usize,
 }
 
@@ -188,6 +187,8 @@ impl Glscene{
       let mut acc = vec![];
       let mut accu = vec![];
 
+      let mut posacc = 0;
+
       for i in 0..mesh.attributes.len(){
         acc.push(mesh.attributes[i]);
         if mesh.attributesu[i] == "POSITION"{
@@ -225,6 +226,7 @@ impl Glscene{
             ii = acc[i];
           }else if accu[i] == Aus::POSITION{
             pi = acc[i];
+            posacc = pi;
           }else if accu[i] == Aus::UV{
             uvi = acc[i];
           }else if accu[i] == Aus::NORMAL{
@@ -237,8 +239,13 @@ impl Glscene{
           fvert.push(sbf[pi].vec3[sbf[ii].indices[i] as usize].y);
           fvert.push(sbf[pi].vec3[sbf[ii].indices[i] as usize].z);
 
-          fuv.push(sbf[uvi].vec2[sbf[ii].indices[i] as usize].x);
-          fuv.push(sbf[uvi].vec2[sbf[ii].indices[i] as usize].y);
+          if pgltf.materials[mesh.material].tex{
+            fuv.push(sbf[uvi].vec2[sbf[ii].indices[i] as usize].x);
+            fuv.push(sbf[uvi].vec2[sbf[ii].indices[i] as usize].y);
+          }else{
+            fuv.push(0.0);
+            fuv.push(0.0);
+          }
 
           fnorm.push(sbf[ni].vec3[sbf[ii].indices[i] as usize].x);
           fnorm.push(sbf[ni].vec3[sbf[ii].indices[i] as usize].y);
@@ -252,6 +259,7 @@ impl Glscene{
         for i in 0..accu.len(){
           if accu[i] == Aus::POSITION{
             pi = acc[i];
+            posacc = pi;
           }else if accu[i] == Aus::UV{
             uvi = acc[i];
           }else if accu[i] == Aus::NORMAL{
@@ -264,8 +272,13 @@ impl Glscene{
           fvert.push(sbf[pi].vec3[i].y);
           fvert.push(sbf[pi].vec3[i].z);
 
-          fuv.push(sbf[uvi].vec2[i].x);
-          fuv.push(sbf[uvi].vec2[i].y);
+          if pgltf.materials[mesh.material].tex{
+            fuv.push(sbf[uvi].vec2[i].x);
+            fuv.push(sbf[uvi].vec2[i].y);
+          }else{
+            fuv.push(0.0);
+            fuv.push(0.0);
+          }
 
           fnorm.push(sbf[ni].vec3[i].x);
           fnorm.push(sbf[ni].vec3[i].y);
@@ -280,9 +293,10 @@ impl Glscene{
       objvec.push(Globject{
         name: gobj.name,
         vertices: fvrt,
+        rwvertices: sbf[posacc].vec3.clone(),
         position: Vec3 { x: gobj.position.x, y: gobj.position.y, z: gobj.position.z },
         scale: Vec3 { x: gobj.scale.x, y: gobj.scale.y, z: gobj.scale.z },
-        rot: quat_to_euler(gobj.rotation),
+        rot: gobj.rotation,
         material: mesh.material,
       });
     }
@@ -314,7 +328,7 @@ impl Glscene{
     }
 
     for i in 0..pgltf.buffers.len(){
-      rwbf.push(fs::read(format!("{}{}", prefix, pgltf.buffers[i].uri.clone())).unwrap());
+      rwbf.push(readfs(&format!("{}{}", prefix, pgltf.buffers[i].uri.clone())));
     }
 
     let mut bfvp = vec![];
@@ -333,7 +347,7 @@ impl Glscene{
     }
   }
   pub fn readglb(path: &str) -> Glscene{
-    let rglb = fs::read(path).unwrap();
+    let rglb = readfs(path);
 
     let mut i = 12usize;
     let mut chunksrd = vec![];
@@ -418,7 +432,7 @@ impl Glscene{
     }
   }
   pub fn is_glb(path: &str) -> bool{
-    let rglb = fs::read(path).unwrap();
+    let rglb = readfs(path);
     if rglb[0] == b'g' && rglb[1] == b'l' && rglb[2] == b'T' && rglb[3] == b'F'{
       return true;
     }

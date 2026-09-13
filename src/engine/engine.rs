@@ -1,70 +1,72 @@
 #![allow(dead_code)]
 #![allow(unused_variables)]
 
-use crate::engine::light::LightType;
+use crate::engine::{light::LightType, physics::force};
 
-use super::{camera::Camera, light::Light, math::vec3::Vec3, physics::PhysicsObject, render::render::{Control, Render}, audio::audio::AudioEngine};
+use super::{camera::Camera, light::Light, math::vec3::Vec3, physics::physics::PhysicsObject, render::render::{Control, Render}, audio::audio::AudioEngine};
 
 #[derive(Clone)]
 pub struct Engine{
     pub render: Render,
     pub audio: AudioEngine,
     pub control: Control,
-    pub cameras: [Camera; 10],
+    pub cameras: Vec<Camera>,
     pub used_camera_count: u32,
-    pub lights: [Light; 100],
+    pub lights: Vec<Light>,
     pub used_light_count: u32,
     pub physics_tick: u32,
     cumulated_time: f32,
-    pub times_to_calculate_physics: u32,
     pub obj_ph: Vec<PhysicsObject>,
-    pub fps: u32,
+    pub forces: Vec<Option<force::Force>>,
+    pub cpu_fps: u32,
+    pub gpu_fps: u32,
     cfps: u32,
     tmpassed: f32,
     pub primary_camera: usize,
     pub object_object_interaction: bool,
+    pub logic_frametime: f32,
 }
 
 impl Engine{
-    pub fn new() -> Engine{
-        let rn = Render::new();
+    pub fn new(debug: bool) -> Engine{
+        let rn = Render::new(debug);
         Engine { 
             render: rn,
             audio: AudioEngine::new(),
             control: Control::new(rn), 
-            cameras: [Camera{ physic_object: PhysicsObject::new(vec![Vec3{ x: 0.15, y: 0f32, z: 0.15}, Vec3{ x: -0.15, y: -2f32, z: -0.15}], false), fov: 90f32, znear: 0.1f32, zfar: 100f32, is_orthographic: false, rotation_colision_calc: false }; 10],
+            cameras: vec![Camera{ physic_object: PhysicsObject::new(vec![Vec3{ x: 0.15, y: 0f32, z: 0.15}, Vec3{ x: -0.15, y: -2f32, z: -0.15}], false), fov: 90f32, znear: 0.1f32, zfar: 100f32, is_orthographic: false, rotation_colision_calc: false }],
             used_camera_count: 1,
-            lights: [Light::new(super::light::LightType::Directional); 100],
+            lights: vec![Light::new(super::light::LightType::Directional)],
             used_light_count: 1,
             physics_tick: 4,
             cumulated_time: 0.0,
-            times_to_calculate_physics: 0,
             obj_ph: vec![],
-            fps: 0,
+            forces: vec![],
+            cpu_fps: 0,
+            gpu_fps: 0,
             cfps: 0,
             tmpassed: 0.0,
             primary_camera: 0,
             object_object_interaction: true,
+            logic_frametime: 0.0,
         }
     }
     pub fn work(&mut self) -> bool{
         self.audio.exec();
-        self.cumulated_time += self.render.frametime;
-        self.tmpassed += self.render.frametime;
+        self.gpu_fps = self.render.gpu_fps;
+        self.cumulated_time += self.render.cpu_frametime;
+        self.tmpassed += self.render.cpu_frametime;
         self.cfps += 1;
         if self.tmpassed >= 1000.0 {
-            self.fps = self.cfps;
+            self.cpu_fps = self.cfps;
             self.cfps = 0;
             self.tmpassed = 0.0;
         }
-        self.times_to_calculate_physics = (self.cumulated_time/self.physics_tick as f32).round() as u32;
-        if self.times_to_calculate_physics >= 1{
-            self.cumulated_time -= (self.times_to_calculate_physics * self.physics_tick) as f32;
-        }
+        self.logic_frametime = (self.render.cpu_frametime/1000.0).min(1.0);
         self.render.camera_count = self.used_camera_count;
         self.render.lights_count = self.used_light_count;
         self.render.shadow_map_count = self.lights.iter().take(self.used_light_count as usize).filter(|l| l.shadow).count() as u32;
-        for i in 0..u32::min(self.used_camera_count, 10){
+        for i in 0..u32::min(self.used_camera_count.min(self.cameras.len() as u32), 10){
             let mt = self.cameras[i as usize].get_projection(self.render.resolution_x as f32/self.render.resolution_y as f32);
             for j in 0..16{
                 self.render.set_deffered_uniform_data(j+i*16, mt.mat[j as usize]);
@@ -80,10 +82,10 @@ impl Engine{
             self.render.set_deffered_uniform_data(i*4+360, self.cameras[i as usize].physic_object.rot.x);
             self.render.set_deffered_uniform_data(i*4+361, self.cameras[i as usize].physic_object.rot.y);
             self.render.set_deffered_uniform_data(i*4+362, self.cameras[i as usize].physic_object.rot.z);
-            self.render.set_deffered_uniform_data(i*4+363, 0.0);
+            self.render.set_deffered_uniform_data(i*4+363, self.cameras[i as usize].fov);
         }
         let mut li = 0;
-        for i in 0..u32::min(self.used_light_count, 100){
+        for i in 0..u32::min(self.used_light_count.min(self.lights.len() as u32), 100){
             if self.lights[i as usize].shadow{
                 let mt = self.lights[i as usize].getvec();
                 for j in 0..16{
@@ -108,16 +110,15 @@ impl Engine{
             self.render.set_shadow_uniform_data(i*4+2002, self.lights[i as usize].color.z);
             self.render.set_shadow_uniform_data(i*4+2003, if self.lights[i as usize].shadow { 1.0f32 } else { 0.0f32 });
         }
+        //if self.used_light_count
         self.control.get_mouse_pos();
-        for _ in 0..self.times_to_calculate_physics{
-            for i in 0..u32::min(self.used_camera_count, 10){
-                self.cameras[i as usize].physic_object.reset_states();
-                self.cameras[i as usize].physic_object.exec();
-            }
-            for i in 0..self.obj_ph.len(){
-                for j in 0..u32::min(self.used_camera_count, 10){
-                    self.cameras[j as usize].physic_object.interact_with_other_object(self.obj_ph[i]);
-                }
+        for i in 0..u32::min(self.used_camera_count.min(self.cameras.len() as u32), 10){
+            self.cameras[i as usize].physic_object.reset_states();
+            self.cameras[i as usize].physic_object.exec(self.logic_frametime);
+        }
+        for i in 0..self.obj_ph.len(){
+            for j in 0..u32::min(self.used_camera_count.min(self.cameras.len() as u32), 10){
+                self.cameras[j as usize].physic_object.interact_with_other_object(self.obj_ph[i].clone());
             }
         }
         return self.render.continue_loop();
