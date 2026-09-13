@@ -1,8 +1,6 @@
 use core::f32;
 
-use crate::engine::math::vec4::Vec4;
-
-use super::{camera::Camera, math::vec3::Vec3, physics::physics::PhysicsObject};
+use super::{camera::Camera, math::vec3::Vec3, physics::PhysicsObject};
 
 #[allow(dead_code)]
 #[derive(PartialEq)]
@@ -13,11 +11,11 @@ pub enum LightType{
 }
 
 #[allow(dead_code)]
-#[derive(Clone)]
+#[derive(Copy, Clone)]
 pub struct Light{
     pub light_type: LightType,
     pub pos: Vec3,
-    pub rot: Vec4,
+    pub rot: Vec3,
     pub color: Vec3,
     pub shadow: bool,
     pub direction: Vec3,
@@ -30,7 +28,7 @@ impl Light{
         Light{
             light_type: light_type,
             pos: Vec3::new(),
-            rot: Vec4::new(),
+            rot: Vec3::new(),
             color: Vec3{ x: 1f32, y: 1f32, z: 1f32},
             shadow: true,
             direction: Vec3::new(),

@@ -31,10 +31,10 @@ pub struct UIplane{
 }
 
 impl UIplane {
-    pub fn new(eng: &mut Engine, mat: Material, images: Vec<Image>, usage: super::render::render::MeshUsage) -> UIplane{
+    pub fn new(eng: &mut Engine, mat: Material, image: Image) -> UIplane{
         let model = Model::new(&eng, PLANEUI.to_vec());
         UIplane { 
-            object: Object::new(eng, model, mat, images, usage, true, "".to_string(), vec![]),
+            object: Object::new(eng, model, mat, image, super::render::render::MeshUsage::LightingPass, true, "".to_string()),
             clickzone: Clickzone { pos1: Vec2::new(), pos2: Vec2::new() },
             signal: false,
             allow_when_mouse_locked: false,
@@ -58,7 +58,7 @@ impl UIplane {
         let image = Image::new_from_files(eng, paths);
         let model = Model::new(&eng, PLANEUI.to_vec());
         UIplane { 
-            object: Object::new(eng, model, mat, vec![image], super::render::render::MeshUsage::LightingPass, true, "".to_string(), vec![]),
+            object: Object::new(eng, model, mat, image, super::render::render::MeshUsage::LightingPass, true, "".to_string()),
             clickzone: Clickzone { pos1: Vec2::new(), pos2: Vec2::new() },
             signal: false,
             allow_when_mouse_locked: false,
@@ -88,7 +88,7 @@ impl UIplane {
 #[derive(Clone)]
 pub struct UItext{
     plane: Model,
-    pub font: Vec<Image>,
+    pub font: Image,
     pub symbols: Vec<u8>,
     pub planes: Vec<Object>,
     pub symbol_number: u32,
@@ -109,14 +109,13 @@ pub struct UItext{
     pub max_text_width: u32,
     pub next_line_on_whitespace: bool,
     blank: bool,
-    usage: super::render::render::MeshUsage,
 }
 
 impl UItext {
-    pub fn new(eng: &mut Engine, mat: Material, images: Vec<Image>, symbols: &str, usage: super::render::render::MeshUsage) -> UItext{
+    pub fn new(eng: &mut Engine, mat: Material, image: Image, symbols: &str) -> UItext{
         UItext{
             plane: Model::new(&eng, PLANEUI.to_vec()),
-            font: images,
+            font: image,
             symbols: symbols.as_bytes().to_vec(),
             planes: vec![],
             symbol_number: symbols.len() as u32,
@@ -137,17 +136,16 @@ impl UItext {
             max_text_width: 0,
             next_line_on_whitespace: false,
             draw: true,
-            usage: usage,
         }
     }
     pub fn new_blank() -> UItext{
         UItext{
-            plane: Model { vertexbuf: Vertexes{ modelid: 0, destroyed: true }, points: [Vec3::new(), Vec3::new()] },
-            font: vec![Image { textures: Texture{ texid: 0, destroyed: true } }],
+            plane: Model { vertexbuf: Vertexes{ modelid: 0 }, points: [Vec3::new(), Vec3::new()] },
+            font: Image { textures: Texture{ texid: 0 } },
             symbols: "".as_bytes().to_vec(),
             planes: vec![],
             symbol_number: 0,
-            material: Material { material_shaders: MaterialShaders{ materialid: 0, destroyed: true } },
+            material: Material { material_shaders: MaterialShaders{ materialid: 0 } },
             size: Vec2{ x: 20.0, y: 40.0},
             pos: Vec3::new(),
             clickzone: Clickzone { pos1: Vec2::new(), pos2: Vec2::new() },
@@ -164,14 +162,13 @@ impl UItext {
             max_text_width: 0,
             next_line_on_whitespace: false,
             draw: false,
-            usage: super::render::render::MeshUsage::PostPass,
         }
     }
-    pub fn new_from_file(eng: &mut Engine, mat: Material, image: &str, symbols: &str, usage: super::render::render::MeshUsage) -> UItext{
+    pub fn new_from_file(eng: &mut Engine, mat: Material, image: &str, symbols: &str) -> UItext{
         let img = Image::new_from_files(eng, vec![image.to_string()]);
         UItext{
             plane: Model::new(&eng, PLANEUI.to_vec()),
-            font: vec![img],
+            font: img,
             symbols: symbols.as_bytes().to_vec(),
             planes: vec![],
             symbol_number: symbols.len() as u32,
@@ -192,7 +189,6 @@ impl UItext {
             max_text_width: 0,
             next_line_on_whitespace: false,
             draw: true,
-            usage: usage,
         }
     }
     pub fn exec(&mut self, eng: &mut Engine, text: &str) -> bool{
@@ -222,11 +218,12 @@ impl UItext {
             let mut lbtst = btst;
             if self.planes.len() < bt.len() {
                 for i in  self.planes.len()..bt.len(){
-                    self.planes.push(Object::new(eng, self.plane, self.material, self.font.clone(), self.usage, true, "".to_string(), vec![]));
+                    self.planes.push(Object::new(eng, self.plane, self.material, self.font, super::render::render::MeshUsage::LightingPass, true, "".to_string()));
                 }
             }
             for i in  0..self.planes.len(){
-                self.planes[i].draw = false;
+                self.planes[i].mesh.draw = false;
+                self.planes[i].mesh.exec();
             }
             let mut posy: f32 = self.pos.y;
             let mut bp: usize = 0;
@@ -236,7 +233,7 @@ impl UItext {
                     bp2+=1;
                     for j in 0..self.symbols.len(){
                         if bt[i] == self.symbols[j] {
-                            self.planes[i].draw = true;
+                            self.planes[i].mesh.draw = true;
                             self.planes[i].mesh.ubo[self.ubo_index] = self.symbol_number as f32;
                             self.planes[i].mesh.ubo[self.ubo_index+1] = j as f32;
                             self.planes[i].physic_object.scale.x = self.size.x;
@@ -263,6 +260,8 @@ impl UItext {
                             }else{
                                 self.planes[i].mesh.ubo[self.ubo_index+2] = self.signal_off_value;
                             }
+
+                            self.planes[i].exec(eng);
                             break;
                         }
                         if bt[i] == self.new_line_symbol{
@@ -278,9 +277,6 @@ impl UItext {
                         }
                     }
                 }
-            }
-            for i in 0..self.planes.len(){
-                self.planes[i].exec(eng);
             }
             return btst;
         }

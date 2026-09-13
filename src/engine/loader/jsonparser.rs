@@ -1,6 +1,6 @@
 #![allow(dead_code)]
 #![allow(unused_variables)]
-use crate::engine::loader::rw::readfs;
+use std::fs;
 
 #[derive(PartialEq)]
 #[derive(Copy, Clone)]
@@ -241,7 +241,7 @@ impl JsonF {
     }
   }
   pub fn load_from_file(path: &str) -> JsonF{
-    let jsontext = readfs(path);
+    let jsontext = fs::read(path).unwrap();
     JsonF::from_text(&String::from_utf8(jsontext).unwrap())
   }
 }

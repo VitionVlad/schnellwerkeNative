@@ -27,8 +27,6 @@ pub struct Gmaterial{
     pub double_sided: bool,
     pub name: String,
     pub texture_indices: Vec<usize>,
-    pub normal_index: usize,
-    pub normal_en: bool,
     pub basecol: [f32; 4],
     pub rough: f32,
     pub met: f32,
@@ -137,7 +135,7 @@ impl Gltf {
                 }
             }else if json.other_nodes[i].name == "nodes"{
                 for j in 0..json.other_nodes[i].other_nodes.len(){
-                    let mut msg = Gobject{ name: "".to_string(), mesh: 0, position: Vec3::new(), scale: Vec3{x: 1.0, y: 1.0, z: 1.0}, rotation: Vec4{ x: 0.0, y: 0.0, z: 0.0, w: 1.0 } };
+                    let mut msg = Gobject{ name: "".to_string(), mesh: 0, position: Vec3::new(), scale: Vec3::new(), rotation: Vec4{ x: 0.0, y: 0.0, z: 0.0, w: 1.0 } };
                     for l in 0..json.other_nodes[i].other_nodes[j].other_nodes.len(){
                         let fname = json.other_nodes[i].other_nodes[j].other_nodes[l].name.clone();
                         if fname == "mesh"{
@@ -163,7 +161,7 @@ impl Gltf {
                 }
             }else if json.other_nodes[i].name == "materials"{
                 for j in 0..json.other_nodes[i].other_nodes.len(){
-                    let mut msg = Gmaterial{ double_sided: false, name: "".to_string(), texture_indices: vec![], normal_index: 0, normal_en: false, basecol: [0.0, 0.0, 0.0, 0.0], rough: 0.0, met: 0.0, tex: false };
+                    let mut msg = Gmaterial{ double_sided: false, name: "".to_string(), texture_indices: vec![], basecol: [0.0, 0.0, 0.0, 0.0], rough: 0.0, met: 0.0, tex: true };
                     for l in 0..json.other_nodes[i].other_nodes[j].other_nodes.len(){
                         let fname = json.other_nodes[i].other_nodes[j].other_nodes[l].name.clone();
                         if fname == "doubleSided"{
@@ -177,7 +175,6 @@ impl Gltf {
                                     for p in 0..json.other_nodes[i].other_nodes[j].other_nodes[l].other_nodes[h].other_nodes.len(){
                                         if json.other_nodes[i].other_nodes[j].other_nodes[l].other_nodes[h].other_nodes[p].name == "index"{
                                             msg.texture_indices.push(json.other_nodes[i].other_nodes[j].other_nodes[l].other_nodes[h].other_nodes[p].numeral_val as usize);
-                                            msg.tex = true;
                                         }
                                     }
                                 }else if lfname == "baseColorFactor" {
@@ -190,7 +187,7 @@ impl Gltf {
                                     msg.basecol[1] = json.other_nodes[i].other_nodes[j].other_nodes[l].other_nodes[h].other_nodes[1].numeral_val as f32;
                                     msg.basecol[2] = json.other_nodes[i].other_nodes[j].other_nodes[l].other_nodes[h].other_nodes[2].numeral_val as f32;
                                     msg.basecol[3] = json.other_nodes[i].other_nodes[j].other_nodes[l].other_nodes[h].other_nodes[3].numeral_val as f32;
-                                    //msg.tex = false;
+                                    msg.tex = false;
                                 }else if lfname == "metallicFactor" {
                                     //for p in 0..json.other_nodes[i].other_nodes[j].other_nodes[l].other_nodes[h].other_nodes.len(){
                                     //    if json.other_nodes[i].other_nodes[j].other_nodes[l].other_nodes[h].other_nodes[p].name == "index"{
@@ -198,7 +195,7 @@ impl Gltf {
                                     //    }
                                     //}
                                     msg.met = json.other_nodes[i].other_nodes[j].other_nodes[l].other_nodes[h].numeral_val as f32;
-                                    //msg.tex = false;
+                                    msg.tex = false;
                                 }else if lfname == "roughnessFactor" {
                                     //for p in 0..json.other_nodes[i].other_nodes[j].other_nodes[l].other_nodes[h].other_nodes.len(){
                                     //    if json.other_nodes[i].other_nodes[j].other_nodes[l].other_nodes[h].other_nodes[p].name == "index"{
@@ -206,21 +203,10 @@ impl Gltf {
                                     //    }
                                     //}
                                     msg.rough = json.other_nodes[i].other_nodes[j].other_nodes[l].other_nodes[h].numeral_val as f32;
-                                    //msg.tex = false;
-                                }
-                            }
-                        }else if fname == "normalTexture"{
-                            for h in 0..json.other_nodes[i].other_nodes[j].other_nodes[l].other_nodes.len(){
-                                let hname = json.other_nodes[i].other_nodes[j].other_nodes[l].other_nodes[h].name.clone();
-                                if hname == "index"{
-                                    msg.normal_index = json.other_nodes[i].other_nodes[j].other_nodes[l].other_nodes[h].numeral_val as usize;
-                                    msg.normal_en = true;
+                                    msg.tex = false;
                                 }
                             }
                         }
-                    }
-                    if msg.normal_en{
-                        msg.texture_indices.push(msg.normal_index);
                     }
                     lgltf.materials.push(msg);
                 }
