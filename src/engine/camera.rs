@@ -15,6 +15,19 @@ pub struct Camera{
 
 impl Camera{
     #[allow(dead_code)]
+    pub fn look_at(&mut self, target: Vec3) {
+        let direction = target - self.physic_object.pos;
+        let horizontal_length = (direction.x * direction.x + direction.z * direction.z).sqrt();
+
+        if direction.length_squared() <= f32::EPSILON {
+            return;
+        }
+
+        let pitch = f32::atan2(direction.y, horizontal_length);
+        let yaw = f32::atan2(direction.x, direction.z);
+        self.physic_object.rot = Vec3 { x: pitch, y: yaw-3.14159, z: 0.0 }.to_quat();
+    }
+    #[allow(dead_code)]
     pub fn get_projection(&mut self, aspect: f32) -> Mat4{
         self.physic_object.enable_rotation = self.rotation_colision_calc;
         let mut ubm = Mat4::new();
