@@ -1,6 +1,6 @@
 [package]
-name = "schnellwerke3n"
-version = "3.5.0"
+name = "schnellwerke4n"
+version = "4.0.0"
 edition = "2024"
 
 [dependencies]
