@@ -1,0 +1,140 @@
+{
+    "en": {
+        "language_name": "English",
+        "writing_system": "Latin",
+        "tbt_ui": [
+            " Step ",
+            " Neutralize ",
+            " Skip "
+        ],
+        "pause": [
+            " Continue ",
+            " Settings ",
+            " Exit "
+        ],
+        "main_menu": [
+            " New game ",
+            " Settings ",
+            " Exit "
+        ],
+        "settings": [
+            " Game ",
+            " Audio ",
+            " Graphics ",
+            " Back "
+        ],
+        "game_set": [
+            " Language: ",
+            " UI scale:",
+            " Show FPS:",
+            " Back ",
+            "True ",
+            "False "
+        ],
+        "audio": [
+            " Volume:",
+            " Back "
+        ],
+        "graphics": [
+            " Lighting:",
+            " Resolution scale:",
+            " Shadowmaps quality:",
+            " Fullscreen:",
+            " VSync:",
+            " Back ",
+            "True ",
+            "False ",
+            "Low ",
+            "Medium ",
+            "High ",
+            "Classic ",
+            "RT "
+        ],
+        "game_over": [
+            " Too suspicious! ",
+            " Retry "
+        ],
+        "demo_end": [
+            " Demo ended! ",
+            " New game "
+        ],
+        "comic": [
+            " Next ",
+            " 5 October 1973 |  West Berlin   ",
+            " This activity around     | GDR is too suspicious... | Military exports and     | visit of soviet          | defence ministry...      ",
+            " Since soviet defence   | ministry is still in   | we must infiltrate     | and gather information | as fast as POSSIBLE!   ",
+            " Send 'Junge'       | for this operation | He knows well      | east Berlin.       ",
+            " Wait, what? ",
+            " Infiltrate east Berlin   | and make your            | way to Schonefeld        | they all should be there "
+        ]
+    },
+    "ru": {
+        "language_name": "Russkiy",
+        "writing_system": "Cyrillic",
+        "tbt_ui": [
+            " {ag ",
+            " Obezvredit$ ",
+            " Propustit$ "
+        ],
+        "pause": [
+            " Prodoljit$ ",
+            " Nastroyki ",
+            " V@hod "
+        ],
+        "main_menu": [
+            " Nova' igra ",
+            " Nastroyki ",
+            " V@hod "
+        ],
+        "settings": [
+            " Igra ",
+            " Zvuk ",
+            " Grafika ",
+            " Nazad "
+        ],
+        "game_set": [
+            " )z@k: ",
+            " Mas}tab interfeysa:",
+            " Pokaz@vat$ FPS:",
+            " Nazad ",
+            "Da ",
+            "Net "
+        ],
+        "audio": [
+            " Gromkost$:",
+            " Nazad "
+        ],
+        "graphics": [
+            " Osve*enie:",
+            " Mas}tab razre}eni':",
+            " Kacestvo kart teney:",
+            " Poln@y ^kran:",
+            " Vertikal$na' sinhronizaxi':",
+            " Nazad ",
+            "Da ",
+            "Net ",
+            "Nizkoe ",
+            "Srednee ",
+            "V@sokoe ",
+            "Klassiceskoe ",
+            "RT "
+        ],
+        "game_over": [
+            " Sli}kom podozritel$no! ",
+            " Povtorit$ "
+        ],
+        "demo_end": [
+            " Demo zakonceno! ",
+            " Nova' igra "
+        ],
+        "comic": [
+            " Dalee ",
+            " 5 okt'br' 1973  | Zapadn@y Berlin ",
+            " Aktivnost$ vokrug GDR    | sli}kom podozritel$na... | Voenn@y ^ksport i vizit  | sovetskogo ministerstva  | oboron@...               ",
+            " Sovetskoe ministerstvo | oboron@ vs] e*] tam,   | znacit nado proniknut$ | i sobrat$ informaxi(   | kak mojno b=stree!     ",
+            " Otprav$ w&ngew na  | ^tu operaxi(.      | On horo}o znaet    | Vostocn@y Berlin.  ",
+            " Pogodi, cto? ",
+            " Pronikni v Vostocn@y     | Berlin i doberis$ do     | {]nefel$da, vse oni      | doljn@ b@t$ tam.         "
+        ]
+    }
+}
