@@ -11,6 +11,7 @@ layout(binding = 0) uniform MeshInput {
     mat4 r;
     mat4 s;
     vec4 addinfo;
+    vec4 rtinfo;
 } mi;
 
 layout(binding = 1) uniform ShadowMatricesInput {
@@ -28,201 +29,175 @@ layout(binding = 2) uniform DefferedMatricesInput {
 
 layout(binding = 3) uniform texture2DArray texTexture;
 
-layout(binding = 4) uniform texture2DArray defferedTexture;
+layout(binding = 4) uniform texture2DArray lightingTexture;
 
-layout(binding = 5) uniform texture2DArray defferedDepthTexture;
+layout(binding = 5) uniform texture2DArray lightingDepthTexture;
 
-layout(binding = 6) uniform texture2DArray shadowTexture;
+layout(binding = 6) uniform texture2DArray defferedTexture;
 
-layout(binding = 7) uniform sampler imageSampler;
+layout(binding = 7) uniform texture2DArray defferedDepthTexture;
 
-layout(binding = 8) uniform sampler attachmentSampler;
+layout(binding = 8) uniform texture2DArray shadowTexture;
 
-const float PI = 3.14159265359;
+layout(binding = 9) uniform sampler imageSampler;
 
-float DistributionGGX(vec3 N, vec3 H, float roughness){
-  float a      = roughness*roughness;
-  float a2     = a*a;
-  float NdotH  = max(dot(N, H), 0.0);
-  float NdotH2 = NdotH*NdotH;
-  float num   = a2;
-  float denom = (NdotH2 * (a2 - 1.0) + 1.0);
-  denom = PI * denom * denom;
-  return num / denom;
+layout(binding = 10) uniform sampler attachmentSampler;
+
+const float SIGMA_COLOR = 0.15;
+const float KERNEL[25] = float[25](
+    1.0/256.0,  4.0/256.0,  6.0/256.0,  4.0/256.0, 1.0/256.0,
+    4.0/256.0, 16.0/256.0, 24.0/256.0, 16.0/256.0, 4.0/256.0,
+    6.0/256.0, 24.0/256.0, 36.0/256.0, 24.0/256.0, 6.0/256.0,
+    4.0/256.0, 16.0/256.0, 24.0/256.0, 16.0/256.0, 4.0/256.0,
+    1.0/256.0,  4.0/256.0,  6.0/256.0,  4.0/256.0, 1.0/256.0
+);
+
+float Luminance(vec3 c) {
+    return dot(c, vec3(0.2126, 0.7152, 0.0722));
 }
 
-float GeometrySchlickGGX(float NdotV, float roughness){
-  float r = (roughness + 1.0);
-  float k = (r*r) / 8.0;
-  float num   = NdotV;
-  float denom = NdotV * (1.0 - k) + k;
-  return num / denom;
+vec3 SampleRT(vec2 uv) {
+    return texture(sampler2DArray(lightingTexture, attachmentSampler), vec3(uv, mi.resolutions.a)).rgb;
 }
 
-float GeometrySmith(vec3 N, vec3 V, vec3 L, float roughness){
-  float NdotV = max(dot(N, V), 0.0);
-  float NdotL = max(dot(N, L), 0.0);
-  float ggx2  = GeometrySchlickGGX(NdotV, roughness);
-  float ggx1  = GeometrySchlickGGX(NdotL, roughness);
-  return ggx1 * ggx2;
+vec3 SampleRTl(vec3 uv) {
+    return texture(sampler2DArray(lightingTexture, attachmentSampler), uv).rgb;
 }
 
-vec3 fresnelSchlick(float cosTheta, vec3 F0){
-  return F0 + (1.0 - F0) * pow(clamp(1.0 - cosTheta, 0.0, 1.0), 5.0);
+vec3 SampleRTavg(vec2 uv) {
+    return (SampleRTl(vec3(uv, 0)) + SampleRTl(vec3(uv, 1)))/2.0;
 }
 
-float shcalcpl(vec3 WorldPos, float bias, int i){
-  float visibility = 0.0;
-  vec4 smv = smi.shadowViews[i] * vec4(WorldPos, 1.0);
-  vec3 proj = vec3((smv.x / smv.w)*0.5+0.5, (smv.y / smv.w)*-0.5+0.5, smv.z / smv.w);
-  float oneOverShadowDepthTextureSize = 1.0 / mi.resolutions.z;
-  for (int y = -1; y <= 1; y++) {
-    for (int x = -1; x <= 1; x++) {
-      vec2 offset = vec2(vec2(x, y)) * oneOverShadowDepthTextureSize;
-      float lv = 0.0;
-      if (proj.z - bias < texture(sampler2DArray(shadowTexture, attachmentSampler), vec3(proj.x + offset.x, 1.0 - proj.y + offset.y, i)).r){
-        lv = 1.0;
-      }
-      if (!(proj.x > 0.99 || proj.x < 0.001 || proj.y > 0.99 || proj.y < 0.001 || proj.z > 1.0 || proj.z < -1.0)){
-        visibility += lv;
-      }
+vec3 SampleRTsum(vec2 uv) {
+    return SampleRTl(vec3(uv, 0)) + SampleRTl(vec3(uv, 1));
+}
+
+vec3 SampleNormal(vec2 uv) {
+    return normalize(
+        texture(sampler2DArray(defferedTexture, attachmentSampler), vec3(uv, 2)).rgb
+    );
+}
+
+float SampleDepth(vec2 uv) {
+    return texture(sampler2DArray(defferedDepthTexture, attachmentSampler), vec3(uv, 0)).r;
+}
+
+float EstimateVariance(vec2 uv, vec2 texelSize) {
+    float sumL  = 0.0;
+    float sumL2 = 0.0;
+
+    for (int dy = -1; dy <= 1; dy++) {
+        for (int dx = -1; dx <= 1; dx++) {
+            float lum = Luminance(SampleRT(uv + vec2(dx, dy) * texelSize));
+            sumL  += lum;
+            sumL2 += lum * lum;
+        }
     }
+
+    float mean     = sumL / 9.0;
+    float variance = max((sumL2 / 9.0) - (mean * mean), 0.0);
+    return variance;
+}
+
+float NormalWeight(vec3 nA, vec3 nB, float sigmaNormal) {
+    float d = max(dot(nA, nB), 0.0);
+    return pow(d, 1.0 / max(sigmaNormal, 0.001));
+}
+
+float DepthWeight(float dA, float dB) {
+    const float SIGMA_DEPTH = 0.02;
+    float diff = abs(dA - dB) / (abs(dA) + 0.001);
+    return exp(-diff / (SIGMA_DEPTH + 0.001));
+}
+
+float LuminanceWeight(float lumA, float lumB, float adaptiveSigma) {
+    float diff = abs(lumA - lumB);
+    return exp(-(diff * diff) / (2.0 * adaptiveSigma * adaptiveSigma + 0.0001));
+}
+
+float ColorWeight(vec3 cA, vec3 cB) {
+    vec3  diff = cA - cB;
+    float dist = dot(diff, diff);
+    return exp(-dist / (2.0 * SIGMA_COLOR * SIGMA_COLOR + 0.0001));
+}
+
+vec3 keffect(vec2 uv){
+  vec2 offset = vec2(1.0 / mi.resolutions.x, 1.0 / mi.resolutions.y);
+  vec2 offsets[9] = vec2[](
+    vec2(-offset.x,  offset.y),
+    vec2( 0.0f,    offset.y),
+    vec2( offset.x,  offset.y),
+    vec2(-offset.x,  0.0f),  
+    vec2( 0.0f,    0.0f),  
+    vec2( offset.x,  0.0f),  
+    vec2(-offset.x, -offset.y),
+    vec2( 0.0f,   -offset.y),
+    vec2( offset.x, -offset.y) 
+  );
+  float kernel[9] = float[]( 
+    1.0 / 9.0, 1.0 / 9.0, 1.0 / 9.0,
+    1.0 / 9.0, 1.0 / 9.0, 1.0 / 9.0,
+    1.0 / 9.0, 1.0 / 9.0, 1.0 / 9.0  
+  );
+  vec3 col = vec3(0.0, 0.0, 0.0);
+  for(int i = 0; i < 9; i+=1){
+    col += SampleRTavg(uv + offsets[i]) * kernel[i];
   }
-  return visibility / 9.0;
-}
-
-float shcalcpld(vec3 WorldPos, float bias, int i){
-  float visibility = 0.0;
-  vec4 smv = smi.shadowViews[i] * vec4(WorldPos, 1.0);
-  vec3 proj = vec3((smv.x / smv.w)*0.5+0.5, (smv.y / smv.w)*-0.5+0.5, smv.z / smv.w);
-  float oneOverShadowDepthTextureSize = 1.0 / mi.resolutions.z;
-  for (int y = -1; y <= 1; y++) {
-    for (int x = -1; x <= 1; x++) {
-      vec2 offset = vec2(vec2(x, y)) * oneOverShadowDepthTextureSize;
-      float lv = 0.0;
-      if (proj.z - bias < texture(sampler2DArray(shadowTexture, attachmentSampler), vec3(proj.x + offset.x, 1.0 - proj.y + offset.y, i)).r){
-        lv = 1.0;
-      }
-      visibility += lv;
-    }
-  }
-  return visibility / 9.0;
-}
-
-vec3 PBR(vec3 norm, vec3 albedo, float metallic, float roughness, float ao, vec3 WorldPos){
-  vec3 N = normalize(norm);
-  vec3 V = normalize(dmi.deffpos[0].xyz - WorldPos - vec3(1.0));
-  vec3 F0 = vec3(0.04); 
-  F0 = mix(F0, albedo, metallic);
-  vec3 Lo = vec3(0.0);
-  int scs = 0;
-  for(int i = 0; i < mi.lightinfo.w; i++) {
-    vec3 L = normalize(-smi.lightpos[i].xyz);
-    vec3 H = normalize(V + L);
-    float distance = 1.0;
-    if (smi.lightpos[i].w == 1.0) {
-      V = normalize(dmi.deffpos[0].xyz - WorldPos);
-      L = normalize(smi.lightpos[i].xyz - WorldPos);
-      H = normalize(V + L);
-      distance    = length(smi.lightpos[i].xyz - WorldPos);
-    }
-    float attenuation = 1.0 / (distance * distance); 
-    vec3 radiance     = (smi.lightcol[i].xyz) * attenuation;    
-    float NDF = DistributionGGX(N, H, roughness);        
-    float G   = GeometrySmith(N, V, L, roughness);      
-    vec3 F   = fresnelSchlick(max(dot(H, V), 0.0), F0);
-    vec3 kS = F;
-    vec3 kD = vec3(1.0) - kS;
-    kD *= 1.0 - metallic;	  
-    vec3 numerator    = NDF * G * F;
-    float denominator = 4.0 * max(dot(N, V), 0.0) * max(dot(N, L), 0.0) + 0.0001;
-    vec3 specular     = numerator / denominator;  
-    float NdotL = max(dot(N, L), 0.0);
-    float shadow = 1.0;
-    if(smi.lightcol[i].w != 0.0){
-      if(smi.lightpos[i].w == 1.0){
-        shadow = max(shcalcpl(WorldPos, 0.0, scs), 0.001); 
-      }else{
-        shadow = max(shcalcpld(WorldPos, 0.0, scs), 0.001); 
-      }
-      scs++;
-    }
-    Lo += (kD * albedo / PI + specular) * radiance * NdotL * max(shadow, 0.001);
-  }
-  vec3 ambient = vec3(0.001) * albedo * ao;
-  vec3 color = ambient + Lo;
-  color = color / (color + vec3(1.0));
-  color = pow(color, vec3(1.0/2.2));  
-  return color;
-}
-
-vec3 WorldPosFromDepth(float depth, vec2 uv, mat4 inversemat){
-  vec4 clipSpacePosition = vec4(uv * 2.0 - 1.0, depth, 1.0);
-  vec4 viewSpacePosition = inversemat * clipSpacePosition;
-  viewSpacePosition /= viewSpacePosition.w;
-  return viewSpacePosition.xyz;
-}
-
-float near = 0.1; 
-float far  = 100.0; 
-
-float LinearizeDepth(float d) {         
-    return near * far / (far + d * (far - near));
+  return col;
 }
 
 void main() {
-  vec2 uv = fuv;
-  float d = texture(sampler2DArray(defferedDepthTexture, attachmentSampler), vec3(uv, 0)).r;
-  //d = LinearizeDepth(d);
+    vec2 uv = fuv;
+    vec2 texelSize = 1.0 / mi.resolutions.xy;
+    vec3  centerColor  = SampleRT(uv);
+    vec3  centerNormal = SampleNormal(uv);
+    float centerDepth  = SampleDepth(uv);
+    float centerLum    = Luminance(centerColor);
+    if (centerDepth >= 0.9999) {
+        outColor = vec4(centerColor, 1.0);
+        return;
+    }
+    int   passIndex  = int(mi.addinfo.y);
+    float sigmaLum   = max(mi.addinfo.z, 0.01);
+    float sigmaNorm  = max(mi.addinfo.w, 0.01);
+    float stepSize = float(1 << passIndex);
+    float variance      = EstimateVariance(uv, texelSize);
+    float adaptiveSigma = sigmaLum * (1.0 + 4.0 * sqrt(variance));
 
-  vec3 albedo = pow(texture(sampler2DArray(defferedTexture, attachmentSampler), vec3(uv, 0)).rgb, vec3(2.2));
+    vec3  colorAccum  = vec3(0.0);
+    float weightAccum = 0.0;
 
-  vec3 rma = texture(sampler2DArray(defferedTexture, attachmentSampler), vec3(uv, 1)).rgb;
-  vec3 normal = texture(sampler2DArray(defferedTexture, attachmentSampler), vec3(uv, 2)).rgb;
-  vec3 wrldpos = WorldPosFromDepth(d, uv, dmi.defferedMVPInverse[0]);
+    for (int row = 0; row < 5; row++) {
+        for (int col = 0; col < 5; col++) {
+            vec2  offset    = vec2(float(col - 2), float(row - 2)) * texelSize * stepSize;
+            vec2  sampleUV  = clamp(uv + offset, vec2(0.0), vec2(1.0));
+            vec3  sampleColor  = SampleRT(sampleUV);
+            vec3  sampleNormal = SampleNormal(sampleUV);
+            float sampleDepth  = SampleDepth(sampleUV);
+            float sampleLum    = Luminance(sampleColor);
+            if (sampleDepth >= 0.9999) continue;
+            float wKernel = KERNEL[row * 5 + col];
+            float wNormal = NormalWeight(centerNormal, sampleNormal, sigmaNorm);
+            float wDepth = DepthWeight(centerDepth, sampleDepth);
+            float wLum = LuminanceWeight(centerLum, sampleLum, adaptiveSigma);
+            float wColor = ColorWeight(centerColor, sampleColor);
+            float w = wKernel * wNormal * wDepth * wLum * wColor;
+            colorAccum  += sampleColor * w;
+            weightAccum += w;
+        }
+    }
+    vec3 denoised = colorAccum / max(weightAccum, 0.0001);
 
-  vec4 op = vec4(PBR(normal, albedo, rma.x, rma.y, 1.0, wrldpos), 1.0);
+    float bwimg = 0.21 * denoised.r + 0.71 * denoised.g + 0.07 * denoised.b;
 
-  float dst = smoothstep(0.0, 30.0, distance(mi.addinfo.yz, wrldpos.xz));
+    vec3 fincolor = mix(denoised, vec3(bwimg), mi.rtinfo.x);
 
-  op = mix(vec4(smi.lightcol[0].xyz, 1.0), op, 1.0-max(min(dst, 1.0), 0.0));
+    fincolor = mix(fincolor, vec3(1.0), mi.rtinfo.y);
 
-  if(mi.addinfo.w < 1.0){
-    op.rg *= max(min(mi.addinfo.w, 1.0), 0.25);
-  }else if(mi.addinfo.w >= 5.0){
-    op.rgb = mix(op.rgb, vec3(0.0), max(min(mi.addinfo.w-10.0, 1.0), 0.0));
-  }else{
-    op.rgb = mix(op.rgb, vec3(1.0), max(min(mi.addinfo.w-1.0, 1.0), 0.0));
-  }
+    //if(mi.rtinfo.y > 2.0){
+    //    fincolor = vec3(1.0, 1.0, 1.0);
+    //}
 
-  //op = mix(op, vec4(0.5, 0.5. 1.0, 1.0), max(min(mi.addinfo.w, 0.5), 0.0));
-
-  //op = vec4(abs(normal), 1.0);
-
-  //if(rma.y <= 0.1 && rma.x <= 0.1){
-  //  op = vec4(albedo, 1.0);
-  //}
-
-  //float mxpw = smoothstep(10.0, 20.0, distance(mi.addinfo.yz, wrldpos.xz));
-
-  //op = mix(op, vec4(smi.lightcol[0].xyz, 1.0), mxpw);
-
-  //op = mix(op, vec4(0.0, 0.0, 0.0, 1.0), mi.addinfo.x);
-
-  outColor = op;
-
-  //outColor = vec4(texture(sampler2DArray(defferedTexture, attachmentSampler), vec3(uv, 0)).rgb, 1.0);
-
-  //float camd = texture(sampler2DArray(defferedDepthTexture, attachmentSampler), vec3(uv, 0)).r;
-  //float camd2 = texture(sampler2DArray(defferedDepthTexture, attachmentSampler), vec3(uv, 1)).r;
-
-  //if(camd2 < camd){
-  //  vec3 c2wp = WorldPosFromDepth(camd2, uv, dmi.defferedMVPInverse[1]);
-  //  vec4 gf = vec4(PBR(texture(sampler2DArray(defferedTexture, attachmentSampler), vec3(uv, 5)).rgb, vec3(0.1), shcalc(c2wp, 0.0), 0.1, 0.1, 1.0, c2wp), 1.0);
-  //  op = mix(op, gf, gf.r);
-  //}
-
-  //outColor = vec4(vec3(texture(sampler2DArray(shadowTexture, attachmentSampler), vec3(uv, 0)).r), 1.0);
-
-  //outColor = vec4(WorldPosFromDepth(texture(defferedDepthSampler, vec3(uv, 0)).r, uv, dmi.defferedMVPInverse[0]), 1.0);
+    outColor = vec4(fincolor, 1.0);
+    //outColor = vec4(SampleRT(uv), 1.0);
 }

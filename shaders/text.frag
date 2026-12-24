@@ -11,6 +11,7 @@ layout(binding = 0) uniform MeshInput {
     mat4 r;
     mat4 s;
     vec4 addinfo;
+    vec4 rtinfo;
 } mi;
 
 layout(binding = 1) uniform ShadowMatricesInput {
@@ -20,22 +21,35 @@ layout(binding = 1) uniform ShadowMatricesInput {
 } smi;
 
 layout(binding = 2) uniform DefferedMatricesInput {
-    mat4 defferedViews[10];
-    vec4 lightpos[10];
-    vec4 lightcol[10];
+    mat4 defferedMVP[10];
+    mat4 defferedMVPInverse[10];
+    vec4 deffpos[10];
+    vec4 deffrot[10];
 } dmi;
 
 layout(binding = 3) uniform texture2DArray texTexture;
 
-layout(binding = 4) uniform texture2DArray defferedTexture;
+layout(binding = 4) uniform texture2DArray lightingTexture;
 
-layout(binding = 5) uniform texture2DArray defferedDepthTexture;
+layout(binding = 5) uniform texture2DArray lightingDepthTexture;
 
-layout(binding = 6) uniform texture2DArray shadowTexture;
+layout(binding = 6) uniform texture2DArray defferedTexture;
 
-layout(binding = 7) uniform sampler imageSampler;
+layout(binding = 7) uniform texture2DArray defferedDepthTexture;
 
-layout(binding = 8) uniform sampler attachmentSampler;
+layout(binding = 8) uniform texture2DArray shadowTexture;
+
+layout(binding = 9) uniform sampler imageSampler;
+
+layout(binding = 10) uniform sampler attachmentSampler;
+
+vec3 SampleRT(vec2 uv) {
+    return texture(sampler2DArray(lightingTexture, attachmentSampler), vec3(uv, mi.resolutions.a)).rgb;
+}
+
+vec4 SampleMaterial(vec2 uv) {
+    return texture(sampler2DArray(defferedTexture, attachmentSampler), vec3(uv, 1));
+}
 
 void main() {
     if(mi.addinfo.z > 0.0 && mi.addinfo.z < 10.0){
