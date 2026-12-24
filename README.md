@@ -192,4 +192,4 @@ trains.exec(&mut eng);
 }
 ```
 <img width="1904" height="356" alt="Captură de ecran din 2026-12-24 la 15 02 24" src="https://github.com/user-attachments/assets/68debc18-7e8a-42fc-bf20-b9a459d661d8" />
-Project Tactica! is a demo game that intends to demonstrate engine capabilities, more information [here](https://github.com/VitionVlad/Project-Tactica)
+Project Tactica! is a demo game that intends to demonstrate engine capabilities, more information here: https://github.com/VitionVlad/Project-Tactica
