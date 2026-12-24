@@ -1,28 +1,27 @@
-# <p align="center"> <img src="https://github.com/VitionVlad/schnellwerkeNative/blob/main/assets/logo_long.png"> </p>
+# <img width="1904" height="356" alt="banner" align="center" src="https://github.com/user-attachments/assets/da23befa-0bff-4f70-bb08-6c4a60ce3fa2" />
 Schnellwerke was one of my projects that managed to evolve into something more—it was actually used by me in several other projects. Having a solid way to develop games across all platforms is great, but as a true PC gamer, I aim for much more: better graphics, higher performance, and pushing the limits of hardware.  
 This is my current goal. Schnellwerke Native is a port of my graphics engine from Rust (WebAssembly) + JavaScript to Rust + C. This doesn’t mean the web version will be deprecated—on the contrary, the native and web versions will remain compatible with each other. The result will be a powerful and flexible tool that still allows for cross-platform development, while achieving significantly better performance and visuals on PC.  
 # <p align="center"> Structure  </p>
-Version 3.5 introduced a restructured system focused on more efficient resource usage. Now, textures, shaders, and models are no longer bound to individual objects—they can be shared across multiple objects.  
-This is especially useful for textures, as it eliminates unnecessary duplication. Instead of loading the same texture for each object (which leads to increased memory consumption), a single shared texture is used, significantly reducing memory usage.  
-For example, the demo game ZUG runs with a scene containing over 100 objects—many of which reuse the same materials — and it consumes only about 300 MB of RAM.  
-The engine and object structure hasn’t changed much, remaining mostly the same. The only notable difference is the controls, which are now part of the engine structure, as shown in this diagram.  
-<p align="center"><img width="602" height="622" alt="Diagramă fără titlu-Pagină-1 drawio" src="https://github.com/user-attachments/assets/3e6b3ecf-67af-4a25-8325-e272f89e98dd" /> </p>
+Version 4.0 focuses on some major changes in engine work in the back, in this way one of the most important and notorious change is multithreading, whole rendering is now handled by a separate thread, rendering itself at this point is separated into a few threads, each of them working with data coresponding to their render pass
 and the strucutre itself:  
 
 ```rust
-pub struct Engine{
+pub struct Engine {
     pub render: Render,
     pub audio: AudioEngine,
     pub control: Control,
-    pub cameras: [Camera; 10],
+    pub cameras: Vec<Camera>,
     pub used_camera_count: u32,
-    pub lights: [Light; 100],
+    pub lights: Vec<Light>,
     pub used_light_count: u32,
     pub physics_tick: u32,
-    pub times_to_calculate_physics: u32,
     pub obj_ph: Vec<PhysicsObject>,
-    pub fps: u32,
+    pub forces: Vec<Option<force::Force>>,
+    pub cpu_fps: u32,
+    pub gpu_fps: u32,
     pub primary_camera: usize,
+    pub object_object_interaction: bool,
+    pub logic_frametime: f64,
 }
 ```
 
@@ -42,12 +41,10 @@ while eng.work(){
 eng.end();
 ```
 
-Objects as was earlier mentioned didnt change that much, as shown in this diagram:  
-<p align="center"><img width="621" height="382" alt="Diagramă fără titlu-Pagină-2 drawio" src="https://github.com/user-attachments/assets/3104494d-1da7-40af-9cfe-adc1047312b2" /></p>
-and objects structure itself:  
+Here is also object structure
 
 ```rust
-pub struct Object{
+pub struct Object {
     pub mesh: Mesh,
     pub physic_object: PhysicsObject,
     pub is_looking_at: bool,
@@ -56,6 +53,8 @@ pub struct Object{
     pub draw_distance: f32,
     pub view_reaction_distance: f32,
     pub render_in_behind: bool,
+    pub name: String,
+    usage: MeshUsage,
 }
 ```
 
@@ -117,38 +116,53 @@ pub struct UItext{
 }
 ```
 
-Also, Objects can be loaded from file, via scene, in this case, engine will parse also material library, only needed thing along side textures and model itself are shaders, so an example:  
+Also, Objects can be loaded from file, via scene, in this case, engine will parse also material library, only needed thing along side textures and model itself are shaders.  
+Here is scene structure:  
 
 ```rust
-let mat2 = Material::new(&eng, dvert.clone(), dfrag, shadow.clone(), [engine::render::render::CullMode::CullModeBackBit, engine::render::render::CullMode::CullModeFrontBit]);
-...
-let mut train = Scene::load_from_obj(&mut eng, "assets/train.obj", mat2);
-```
-
-here is also scene structure:  
-
-```rust
-pub struct Scene{
+pub struct Scene {
     pub objects: Vec<Object>,
+    pub images: Vec<Image>,
+    pub models: Vec<Model>,
     pub use_global_values: bool,
     pub pos: Vec3,
     pub scale: Vec3,
-    pub rot: Vec3,
+    pub rot: Vec4,
     pub render_all_cameras: bool,
     pub exclude_selected_camera: bool,
     pub camera_number: i8,
+    pub voxel_representation: VoxelScene,
 }
 ```
 Also it is possible now to load whole scene from a GLTF (or binary GLB) file.  
 # <p align="center"> Render </p>
-Rendering in Schnellwerke 3.5 Native is based on the Euclid component, which handles all interaction with the Vulkan API, as well as managing input and window operations.  
-The Euclid component was named this way due to the original intention of creating a renderer capable of handling non-Euclidean space. While this feature has never been tested, in theory, it should work—mainly because the engine supports multiple cameras in the deferred pass (up to 10) and up to 100 light sources.  
-The main rendering approach is deferred rendering, although you're free to rewrite the shaders yourself and use traditional forward rendering instead.  
-Below is a diagram that represents the entire rendering process.
-<p align="center"><img alt="Diagramă fără titlu-Pagină-3 drawio" src="https://github.com/user-attachments/assets/ed5358cb-e9b8-46d2-9428-680e11d96d9e" /> </p>  
+Rendering in Schnellwerke 4.0 Native is based on the Euclid component, which handles all interaction with the Vulkan API, as well as managing input and window operations.  
+Version 4.0 includes some major changes in how engine render image, all of this to achive one very interesting goal: Software raytracing, or maybe more precise, something similar to Unreal Engine Lumen or CryEngine SVOGI, my realization being mostly similar with CryTek one, since i am using a voxel grid to make a scene aproximation, save this in a file (.pak3 extension), and later usage, shader is doing DDA inside this voxel grid, giving noisy, yet realistic lighting output with all effects that raytracing give, like indirect lighting, color bounces and other.
+<img width="1920" height="1080" alt="Captură de ecran din 2026-12-24 la 15 02 02" src="https://github.com/user-attachments/assets/16f74c5f-c1d7-4136-a7e8-dcbd2fa147c9" />
+In this screenshot you can clearly see how indirect lighitng works in scene with poorly iluminated regions. Shadows are still done via shadowmaps. This scene uses a voxel representation with a voxel size 0.1 units and whole voxelized scene use about ~80mb of vram (since pak3 format allows compresion, on disk it takes about ~5mb of space). 
+Whole rendering proccess looks like this:  
+1. Shadowmaps: Engine initially render all shadowmaps, this renderpass use only depth buffer to render.
+
+<img width="576" height="152" alt="Captură de ecran din 2026-12-24 la 18 24 10" src="https://github.com/user-attachments/assets/74936050-ebbd-47a2-bb6e-ebecdf0e30e3" />
+
+2. Deffered pass: Here engine render geometry, only geometry, no lighting.
+
+
+<img width="768" height="146" alt="Captură de ecran din 2026-12-24 la 18 26 08" src="https://github.com/user-attachments/assets/eb2ba264-9bd9-483e-a24d-6d30e9ed3e23" />  
+
+3. Lighting Pass: This pass is used only to compute lighting, actually one of the heaviest passes out here.  
+
+<img width="477" height="268" alt="Captură de ecran din 2026-12-24 la 18 28 59" src="https://github.com/user-attachments/assets/74a9ccc1-0476-455f-8432-80f5499ad740" />  
+
+4. Final pass: Here image is denoised, maybe some effects and color correction are applied and UI is rendered here.
+
+<img width="564" height="319" alt="Captură de ecran din 2026-12-24 la 18 30 09" src="https://github.com/user-attachments/assets/a31de502-101f-43c8-ab72-8ec9a94d358e" />. 
+
+Performance is important, so i will stop here for a bit. Overall Software RT implementation works well, but it could be better, since there is no any SVO packaging that might increase performance becuase of variable march size when doing DDA, SVO packaging is already present in code, even thou it is not implemented in shader, it was a bit harder to implement it so i decided to leave it for future. 
+I tested this render on 2 different configurations: My home PC (ryzen 5 5600G, Radeon Vega 7, 16GB DDR4 3200Mhz) and Macbook Neo (A18 Pro, 8GB LPDDR5X, Render is optimized and works well via KosmicKrisp, engine can compile and work natively). Dont expect much from this hardware, Vega 7 is a iGPU that outprerforms a bit PS4 and is comparable to Steam Deck, Macbook Neo theoretically is comparable to Switch 2 in handheld mode by performance. But a cobination of factors (higher pure performance, 1.8 TFlops Vega 7 VS 2.3 TFlops A18 pro, faster memory and better cache on Apple Silicon) resulted in performance being 2x-4x in same conditions on gpu side, in other thats ~50-60 fps with 0.5 resolution scale in fullHD, and around ~30 fps with same 0.5 resolution scale and fullHD for Vega 7.  
 
 # <p align="center"> Physics </p>
-All physics calculations are not directly exposed to the programmer. They are mostly executed at the start of each new frame, as I chose to use a tick-based approach for physics simulation. This means the physics engine runs at a different tick rate than the game itself—it can be higher or lower. This approach ensures frame rate–independent physics.  
+All physics calculations are not directly exposed to the programmer. They are mostly executed at the start of each new logic frame. Physics engine uses quiete simple Oriented Bounding Box (OBB) logic for collision detection, and some other easier techniques to simulate torque.  
 
 # <p align="center"> Audio </p>
 The native version of the engine uses Miniaudio for audio handling.  
@@ -177,9 +191,5 @@ trains.exec(&mut eng);
 ...
 }
 ```
-# <p align="center"> <img width="1536" height="512" alt="35ll" src="https://github.com/user-attachments/assets/c26bdaa2-862b-4082-80cf-1d7f13b89316" /> </p>
-35mm is a demo project written to showcase the capabilities of a new version of the game engine. It is a short game set in a 1980s Soviet city where an unexpected incident has occurred, and your sole goal is to escape—if that is even still possible. As a puzzle game, you should get ready to solve various quests to complete the demo.  
-It is available in three languages: English, Romanian, and Russian. It can be played using a keyboard and mouse, a gamepad, or touch controls. Have fun!  
-<img width="1920" height="1080" alt="Screenshot 2026-06-20 125915" src="https://github.com/user-attachments/assets/edf3691a-5c3f-49e2-84b2-7d0151c76cc0" />
-<img width="1920" height="1080" alt="Screenshot 2026-06-20 130156" src="https://github.com/user-attachments/assets/0b138681-7060-4dd2-a9c1-a72edf8cc3d9" />
-<img width="1920" height="1080" alt="Screenshot 2026-06-20 130303" src="https://github.com/user-attachments/assets/aeb78445-35e0-40c2-aba9-5abee6a28867" />
+<img width="1904" height="356" alt="Captură de ecran din 2026-12-24 la 15 02 24" src="https://github.com/user-attachments/assets/68debc18-7e8a-42fc-bf20-b9a459d661d8" />
+Project Tactica! is a demo game that intends to demonstrate engine capabilities, more information [here](https://github.com/VitionVlad/Project-Tactica)
